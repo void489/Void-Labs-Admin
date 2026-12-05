@@ -152,11 +152,9 @@ def same(a, b):
 USERS_FILE = os.getenv("USERS_FILE") or os.path.join(BASE, "users.json")
 _userlock = threading.RLock()
 USERS = {}  # name -> {"salt","hash","tabs":[...]}
-ADMIN_TABS = [("settings", "Settings"), ("monitor", "Monitor"), ("inbox", "Inbox"), ("updates", "Updates"),
-              ("prices", "Prices"), ("ranks", "Ranks"), ("skins", "Zombie Skins"), ("media", "Media")]
+ADMIN_TABS = [("prices", "Prices"), ("ranks", "Ranks"), ("skins", "Zombie Skins")]
 TAB_KEYS = {k for k, _ in ADMIN_TABS}
-TAB_HREF = {"settings": "/admin", "monitor": "/admin/ops", "inbox": "/admin/inbox", "updates": "/admin/updates",
-            "prices": "/admin/prices", "ranks": "/admin/ranks", "skins": "/admin/skins", "media": "/admin/media"}
+TAB_HREF = {"prices": "/admin/prices", "ranks": "/admin/ranks", "skins": "/admin/skins", "media": "/admin/media"}
 USER_RE = re.compile(r"^[a-z0-9_-]{3,24}$")
 _ctx = threading.local()
 
@@ -204,11 +202,11 @@ def tab_of(path):
     """Which tab a /admin path belongs to. "owner" = owner only, None = no tab needed."""
     if path in ("/admin/login", "/admin/logout"):
         return None
-    if path == "/admin" or path == "/admin/save":
-        return "settings"
-    if path.startswith("/admin/ops"):
-        return "monitor"
-    for p, t in (("/admin/inbox", "inbox"), ("/admin/updates", "updates"), ("/admin/prices", "prices"), ("/admin/ranks", "ranks"), ("/admin/skins", "skins"), ("/admin/media", "media")):
+    if path == "/admin":
+        return None
+    if path == "/admin/save" or path.startswith(("/admin/ops", "/admin/inbox", "/admin/updates", "/admin/media", "/admin/backup")):
+        return "gone"  # main-site tools were removed from this admin
+    for p, t in (("/admin/prices", "prices"), ("/admin/ranks", "ranks"), ("/admin/skins", "skins")):
         if path.startswith(p):
             return t
     return "owner"  # /admin/users*, /admin/backup, anything unknown
@@ -216,6 +214,8 @@ def tab_of(path):
 
 def allowed(path):
     t = tab_of(path)
+    if t == "gone":
+        return False
     return t is None or (is_owner() if t == "owner" else can(t))
 
 
@@ -548,15 +548,16 @@ def effective(s):
 # Type: Schibsted Grotesk (display, tight editorial grotesk) / Hanken Grotesk (text). Sentence case throughout.
 CSS = """
 :root{
---void:#0b0b0f;--char:#141419;--raised:#1b1b22;--line:#2a2a33;--line-2:#3a3a46;
---text:#ececf1;--muted:#a1a1b0;--violet:#8f6bff;--violet-text:#a78bfa;--blue:#7fa3ff;
---ok:#4ade80;--warn:#fbbf24;--bad:#f87171;
---display:"Schibsted Grotesk","Helvetica Neue",Arial,system-ui,sans-serif;
---body:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+--void:#eeeae0;--char:#f8f5ed;--raised:#e2ddd0;--line:#b9b2a1;--line-2:#12110e;
+--text:#12110e;--muted:#4a473f;--violet:#12110e;--violet-text:#b83a10;--blue:#1d4ed8;
+--ok:#1b6e37;--warn:#8f5200;--bad:#b0241b;
+--display:"Archivo","Arial Narrow","Helvetica Neue",Arial,system-ui,sans-serif;
+--body:"Archivo","Helvetica Neue",Arial,system-ui,-apple-system,"Segoe UI",sans-serif;
+--mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
 --s1:.25rem;--s2:.5rem;--s3:.75rem;--s4:1rem;--s5:1.5rem;--s6:2rem;--s7:3rem;--s8:4.5rem;--s9:7rem;--s10:11rem;
---gutter:clamp(1.25rem,4.5vw,3.5rem);--bar:4.5rem;--r:2px}
+--gutter:clamp(1.25rem,4.5vw,3.5rem);--bar:4.5rem;--r:0}
 *{box-sizing:border-box;margin:0;padding:0}
-html{background:var(--void);color-scheme:dark;-webkit-text-size-adjust:100%;scroll-padding-top:var(--bar)}
+html{background:var(--void);color-scheme:light;-webkit-text-size-adjust:100%;scroll-padding-top:var(--bar)}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 body{font-family:var(--body);color:var(--text);background:var(--void);line-height:1.6;font-size:1.0625rem;min-height:100vh;min-height:100svh;
 display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
@@ -637,7 +638,7 @@ padding:1.05rem 1.4rem;border:1px solid var(--violet);border-radius:var(--r);cur
 .btn.sm{padding:.7rem 1rem}
 .p-art{position:relative}
 .shot{position:relative;display:block}
-.shot::before{content:"";position:absolute;inset:0;border:1px solid rgba(143,107,255,.5);transform:translate(14px,14px);border-radius:var(--r);pointer-events:none;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.shot::before{content:"";position:absolute;inset:0;border:1px solid rgba(18,17,14,.4);transform:translate(14px,14px);border-radius:var(--r);pointer-events:none;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
 .shot:hover::before{transform:translate(20px,20px)}
 .shot img{position:relative;display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top left;background:var(--char);border:1px solid var(--line-2);border-radius:var(--r)}
 .flip .shot::before{transform:translate(-14px,14px)}.flip .shot:hover::before{transform:translate(-20px,20px)}
@@ -698,8 +699,8 @@ textarea{min-height:12rem;resize:vertical;line-height:1.55}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:var(--s5)}
 .row label:first-child{margin-top:0}
 .msg{border-left:4px solid;padding:var(--s3) var(--s4);margin-bottom:var(--s5);font-weight:600;border-radius:var(--r)}
-.msg.ok{background:#0f2a1b;color:#86efac;border-color:var(--ok)}
-.msg.err{background:#331414;color:#fca5a5;border-color:var(--bad)}
+.msg.ok{background:#dcefe2;color:#1b6e37;border-color:var(--ok)}
+.msg.err{background:#f6dcd9;color:#b0241b;border-color:var(--bad)}
 .gate{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:var(--gutter)}
 .gate>div{width:100%;max-width:26rem}
 .gate h1{font-size:clamp(2.25rem,8vw,3rem);line-height:1;margin-bottom:var(--s5)}
@@ -810,13 +811,13 @@ HEAD = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="theme-color" content="#0b0b0f">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%230b0b0f'/><circle cx='50' cy='50' r='34' fill='none' stroke='%238f6bff' stroke-width='6'/><circle cx='50' cy='16' r='9' fill='%238f6bff'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Schibsted+Grotesk:wght@600..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>{css}</style><script src="/app.js"></script></head>"""
 
 E = html.escape
 
-LOGO = ('<svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11" fill="none" stroke="#8f6bff" stroke-width="2"/>'
-        '<circle cx="14" cy="3" r="3" fill="#8f6bff"/></svg>')
+LOGO = ('<svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11" fill="none" stroke="#12110e" stroke-width="2"/>'
+        '<circle cx="14" cy="3" r="3" fill="#ff4d1a"/></svg>')
 ARROW = ('<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">'
          '<path d="M5 15 15 5M7 5h8v8"/></svg>')
 
@@ -824,7 +825,7 @@ _P = ("1111100", "1000010", "1000010", "1111100", "1000000", "1000000", "1000000
 PIXEL_ART = '<div class="mark-art"><div class="px">' + "".join(
     f'<b class="{"on" if c == "1" else ""}"></b>' for row in _P for c in row) + "</div></div>"
 DONUT_ART = ('<div class="mark-art"><svg viewBox="0 0 200 200" aria-hidden="true" fill="none">'
-             '<circle cx="100" cy="100" r="92" stroke="#3a3a46"/><circle cx="100" cy="100" r="62" stroke="#8f6bff" stroke-width="34"/>'
+             '<circle cx="100" cy="100" r="92" stroke="#3a3a46"/><circle cx="100" cy="100" r="62" stroke="#12110e" stroke-width="34"/>'
              '<circle cx="100" cy="100" r="26" stroke="#3a3a46"/></svg></div>')
 
 TILE_DONUT = DONUT_ART.replace('class="mark-art"', 'style="display:contents"')
@@ -1004,7 +1005,7 @@ def admin_head(csrf, active):
     if is_owner():
         links += f'<a href="/admin/users"{' aria-current="page"' if active == "users" else ""}>Users</a>'
     return (
-        f'<header class="site-head adm"><div class="wrap"><a class="mark" href="/">{LOGO}View site</a>'
+        f'<header class="site-head adm"><div class="wrap"><a class="mark" href="/admin">{LOGO}Void Labs admin</a>'
         f'<nav class="admin-nav" aria-label="Admin">{links}</nav>'
         f'<form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{csrf}">'
         '<button class="btn ghost sm" type="submit">Log out</button></form></div></header>'
@@ -1247,7 +1248,7 @@ def ranks_page(csrf, msg="", kind="ok"):
         f'{m}<form method="post" action="/admin/ranks/save" class="panel"><input type="hidden" name="csrf" value="{csrf}"><fieldset style="margin:0"><legend>New rank</legend>'
         '<label for="nid" style="margin-top:0">Rank id <span class="hint">(lowercase letters, numbers, _ ; used in /rank give)</span></label>'
         '<input id="nid" name="id" required maxlength="16" pattern="[a-z0-9_]+" autocomplete="off" placeholder="vip">'
-        f'{fields("new", rank_default())}</fieldset><button class="btn" type="submit">Create rank</button></form>'
+        f'{fields("new", rank_default())}</fieldset><button class="btn" type="submit" style="margin-top:var(--s4)">Create rank</button></form>'
         f'<div class="ops-sec"><h2>Ranks</h2><ul style="list-style:none;padding:0;display:grid;gap:var(--s4)">{rows}</ul></div></div></main></body></html>'
     )
     return HEAD.format(title="Ranks", css=CSS, meta='<meta name="robots" content="noindex,nofollow">') + body
@@ -1280,7 +1281,7 @@ def users_page(csrf, msg="", kind="ok"):
         '<div><label for="np" style="margin-top:0">Password <span class="hint">(10+ characters)</span></label>'
         '<input id="np" name="password" type="password" required minlength="10" autocomplete="new-password"></div></div>'
         f'<fieldset style="margin-top:var(--s3)"><legend>Tabs</legend>{boxes([], "new")}</fieldset></fieldset>'
-        '<button class="btn" type="submit">Create admin</button></form>'
+        '<button class="btn" type="submit" style="margin-top:var(--s4)">Create admin</button></form>'
         f'<div class="ops-sec"><h2>Admins</h2>{listing}</div></div></main></body></html>'
     )
     return HEAD.format(title="Users", css=CSS, meta='<meta name="robots" content="noindex,nofollow">') + body
@@ -1788,6 +1789,8 @@ class Handler(BaseHTTPRequestHandler):
         for k, _ in ADMIN_TABS:
             if can(k):
                 return self.redirect(TAB_HREF[k])
+        if is_owner():
+            return self.redirect("/admin/prices")
         return self.send(403, "You don't have access to any admin tabs. Ask the owner.", "text/plain", private=True)
 
     def cookie(self, value, max_age):
@@ -1994,7 +1997,7 @@ class Handler(BaseHTTPRequestHandler):
             tok = self.session()
             if not tok:
                 return self.send(200, admin_login_page(), private=True)
-            return self.send(200, admin_page(load(), csrf_for(tok)), private=True)
+            return self.no_access(tok)
         if path == "/status":
             return self.send(200, status_page(load()), extra=[("Cache-Control", "public, max-age=30")])
         if path in ("/admin/updates", "/admin/media"):
